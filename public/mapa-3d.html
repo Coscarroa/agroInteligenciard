@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>República Dominicana 3D · Cartografía Oficial ADM1 (31 Provincias + D.N. + Islas)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030712;
+      color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      user-select: none;
+    }
+    #webgl-container {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+    .glass-panel {
+      background: rgba(10, 15, 30, 0.80);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6), 0 0 20px rgba(0, 245, 255, 0.05);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+  </style>
+</head>
+<body class="relative w-full h-full">
+
+  <div id="webgl-container"></div>
+
+  <!-- Header Superior Flotante -->
+  <header class="absolute top-4 left-4 z-20 pointer-events-auto">
+    <div class="glass-panel rounded-2xl px-5 py-3.5 flex items-center gap-3.5 shadow-2xl">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-lg shadow-inner">
+        RD
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold tracking-tight text-white uppercase flex items-center gap-1.5">
+            AgroInteligencia RD · ADM1 Oficial
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          </h1>
+          <span class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+            32 Demarcaciones + Islas
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 font-medium">
+          Polígonos Reales GADM 4.1 / ONE (Isla Saona, Beata, Catalina y Costas Reales)
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Panel de Control de Capas -->
+  <aside class="absolute top-4 right-4 z-20 pointer-events-auto w-80 max-w-[calc(100vw-2rem)]">
+    <div class="glass-panel rounded-2xl p-4 space-y-3.5 shadow-2xl border-slate-800/80">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Panel de Control de Capas</span>
+        </div>
+        <span id="fps-badge" class="font-mono text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20 font-semibold">
+          60 FPS
+        </span>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <label class="flex items-center justify-between p-2.5 rounded-xl glass-card hover:border-cyan-500/40 transition-all cursor-pointer group">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_8px_#00F5FF]"></span>
+            <div>
+              <div class="font-semibold text-slate-200 group-hover:text-cyan-300 transition-colors">Límites Provinciales ADM1</div>
+              <div class="text-[10px] text-slate-400">32 demarcaciones reales con Glow cian</div>
+            </div>
+          </div>
+          <input type="checkbox" id="toggle-provincial" checked class="w-4 h-4 rounded text-cyan-500 bg-slate-900 border-slate-700 cursor-pointer accent-cyan-400" />
+        </label>
+
+        <label class="flex items-center justify-between p-2.5 rounded-xl glass-card hover:border-amber-500/40 transition-all cursor-pointer group">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_8px_#D4AF37]"></span>
+            <div>
+              <div class="font-semibold text-slate-200 group-hover:text-amber-300 transition-colors">Límites Macro-regionales</div>
+              <div class="text-[10px] text-slate-400">Disolución topológica (Norte, Sur, Este)</div>
+            </div>
+          </div>
+          <input type="checkbox" id="toggle-regional" checked class="w-4 h-4 rounded text-amber-500 bg-slate-900 border-slate-700 cursor-pointer accent-amber-400" />
+        </label>
+
+        <label class="flex items-center justify-between p-2.5 rounded-xl glass-card hover:border-sky-500/40 transition-all cursor-pointer group">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-sky-300 shadow-[0_0_8px_#38BDF8]"></span>
+            <div>
+              <div class="font-semibold text-slate-200 group-hover:text-sky-300 transition-colors">Efecto Climático (Neblina)</div>
+              <div class="text-[10px] text-slate-400">Partículas en La Vega & Duarte</div>
+            </div>
+          </div>
+          <input type="checkbox" id="toggle-climate" checked class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700 cursor-pointer accent-sky-400" />
+        </label>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800 flex items-center gap-2 text-[11px]">
+        <button id="btn-reset-cam" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors font-medium border border-slate-700 cursor-pointer">
+          Restablecer Vista
+        </button>
+        <button id="btn-top-view" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors font-medium border border-slate-700 cursor-pointer">
+          Cenital 2D
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Infobox Glassmorphism -->
+  <section id="infobox-container" class="absolute bottom-5 left-5 z-20 pointer-events-auto w-96 max-w-[calc(100vw-2.5rem)]">
+    <div class="glass-panel rounded-2xl p-5 shadow-2xl border-slate-800/90 relative overflow-hidden">
+      <div class="flex items-start justify-between gap-3 mb-3 relative z-10">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-white/10 text-slate-300 border border-white/10" id="info-region">
+              Norte (Cibao)
+            </span>
+            <span class="text-[10px] font-mono text-emerald-400" id="info-iso">DO-14</span>
+          </div>
+          <h2 id="info-nombre" class="text-xl font-extrabold text-white tracking-tight mt-1">
+            La Vega
+          </h2>
+        </div>
+
+        <div class="relative inline-block text-left">
+          <button id="btn-export-dropdown" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg cursor-pointer">
+            Exportar ▾
+          </button>
+          <div id="export-menu" class="hidden absolute right-0 mt-2 w-44 rounded-xl glass-panel shadow-2xl py-1.5 z-30 border border-slate-700">
+            <button id="btn-export-csv" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:text-white hover:bg-emerald-500/20 block cursor-pointer">
+              Exportar CSV (UTF-8)
+            </button>
+            <button id="btn-export-pdf" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:text-white hover:bg-cyan-500/20 block cursor-pointer">
+              Reporte PDF Oficial
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 text-xs my-3">
+        <div class="glass-card rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">Pluviometría Media</div>
+          <div id="info-lluvias" class="font-bold text-sky-400 font-mono text-sm mt-0.5">1,950 mm/año</div>
+        </div>
+        <div class="glass-card rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">Elevación Media</div>
+          <div id="info-elevacion" class="font-bold text-amber-400 font-mono text-sm mt-0.5">220 msnm</div>
+        </div>
+      </div>
+
+      <div class="space-y-2 text-xs">
+        <div class="glass-card rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">Tipo de Suelo</div>
+          <div id="info-suelo" class="text-slate-200 font-medium mt-1 leading-snug">
+            Andosoles volcánicos y franco-humíferos fértiles
+          </div>
+        </div>
+        <div class="glass-card rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">Producción Agrícola Principal</div>
+          <div id="info-produccion" class="text-emerald-300 font-medium mt-1 leading-snug">
+            Hortalizas de clima frío (Constanza), Papa, Arroz, Ajo, Fresas
+          </div>
+        </div>
+        <div class="glass-card rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">Régimen Climático</div>
+          <div id="info-clima" class="text-slate-300 font-medium mt-0.5">
+            Templado húmedo de montaña (Cwb) a Tropical húmedo
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    let scene, camera, renderer, controls;
+    let solidMeshGroup, provincialBordersGroup, regionalBordersGroup, particlesGroup;
+    let solidMeshes = [];
+    let provinceMeshesMap = new Map();
+    let borderLinesMap = new Map();
+    let hoveredProvinceId = null;
+    let selectedProvinceId = null;
+    let selectedProvinceData = null;
+    let raycaster = new THREE.Raycaster();
+    let mouse = new THREE.Vector2(-999, -999);
+    let particleSpeeds, particleCount = 650;
+    let clock = new THREE.Clock();
+    let frameCount = 0, lastTime = performance.now();
+    const fpsElement = document.getElementById("fps-badge");
+
+    // Proyección de coordenadas WGS84 (Lon, Lat) a espacio 3D centrado en República Dominicana
+    const CENTER_LON = -70.16;
+    const CENTER_LAT = 18.74;
+    const SCALE = 6.2;
+
+    function lonLatToXZ(lon, lat) {
+      const x = (lon - CENTER_LON) * SCALE;
+      const z = -(lat - CENTER_LAT) * SCALE;
+      return [x, z];
+    }
+
+    function getProvinceBaseColor(macroRegion, id) {
+      if (macroRegion === "Norte (Cibao)") return 0x0c4a6e;
+      if (macroRegion === "Sur") return 0x7f1d1d;
+      return 0x065f46; // Este
+    }
+
+    async function initScene() {
+      const container = document.getElementById("webgl-container");
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x030712);
+      scene.fog = new THREE.FogExp2(0x030712, 0.018);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 18, 20);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2.06;
+      controls.minDistance = 5;
+      controls.maxDistance = 45;
+      controls.target.set(0, 0, 0);
+
+      solidMeshGroup = new THREE.Group();
+      provincialBordersGroup = new THREE.Group();
+      regionalBordersGroup = new THREE.Group();
+      particlesGroup = new THREE.Group();
+
+      scene.add(solidMeshGroup);
+      scene.add(provincialBordersGroup);
+      scene.add(regionalBordersGroup);
+      scene.add(particlesGroup);
+
+      // Iluminación
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      dirLight.position.set(12, 25, 16);
+      dirLight.castShadow = true;
+      scene.add(dirLight);
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+      fillLight.position.set(-15, 12, -12);
+      scene.add(fillLight);
+
+      // Océano Base
+      const ocean = new THREE.Mesh(
+        new THREE.PlaneGeometry(70, 50),
+        new THREE.MeshStandardMaterial({ color: 0x050c1a, roughness: 0.45, metalness: 0.5 })
+      );
+      ocean.rotation.x = -Math.PI / 2;
+      ocean.position.y = -0.04;
+      ocean.receiveShadow = true;
+      ocean.raycast = () => {};
+      scene.add(ocean);
+
+      // Cargar GeoJSON Oficial ADM1 de alta resolución
+      const res = await fetch("/data/rd-adm1-oficial.geojson");
+      const geojson = await res.json();
+
+      buildHighResGeographies(geojson);
+      buildTopologicalRegionalBorders(geojson);
+      buildClimateParticles();
+
+      window.addEventListener("resize", onWindowResize);
+      renderer.domElement.addEventListener("pointermove", onPointerMove);
+      renderer.domElement.addEventListener("click", onPointerClick);
+
+      setupUIInteractions();
+      selectProvinceById("la-vega");
+      animate();
+    }
+
+    const PROVINCIAL_GLOW_VERTEX_SHADER = `
+      attribute float aProgress;
+      varying float vProgress;
+      void main() {
+        vProgress = aProgress;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+
+    const PROVINCIAL_GLOW_FRAGMENT_SHADER = `
+      uniform vec3 uColor;
+      uniform float uTime;
+      uniform float uIntensity;
+      uniform float uOpacity;
+      varying float vProgress;
+      void main() {
+        float wave = 0.5 + 0.5 * sin(uTime * 3.5 + vProgress * 25.1327);
+        float pulse = mix(0.75, 1.4, wave) * uIntensity;
+        vec3 glowColor = uColor * pulse + vec3(0.2, 0.35, 0.45) * pow(wave, 2.0) * uIntensity;
+        gl_FragColor = vec4(glowColor, clamp(uOpacity * pulse, 0.0, 1.0));
+      }
+    `;
+
+    let allProvincialShaderMaterials = [];
+
+    function buildHighResGeographies(geojson) {
+      geojson.features.forEach((feat) => {
+        const props = feat.properties;
+        const pid = feat.id;
+        const geom = feat.geometry;
+        const polygons = geom.type === "MultiPolygon" ? geom.coordinates : [geom.coordinates];
+
+        const elev = Math.max(10, props.elevacion_media_msnm || 50);
+        const extrudeHeight = 0.22 + Math.min(0.45, (elev / 500) * 0.35);
+        const baseColor = getProvinceBaseColor(props.macro_region, pid);
+
+        const provMeshes = [];
+        const provBorders = [];
+
+        polygons.forEach((poly) => {
+          const outerRing = poly[0];
+          if (!outerRing || outerRing.length < 3) return;
+
+          const shape = new THREE.Shape();
+          const borderPts = [];
+          const progressArr = [];
+          const totalPts = outerRing.length;
+
+          outerRing.forEach(([lon, lat], idx) => {
+            const [x, z] = lonLatToXZ(lon, lat);
+            const sy = -z;
+            if (idx === 0) shape.moveTo(x, sy);
+            else shape.lineTo(x, sy);
+            borderPts.push(new THREE.Vector3(x, extrudeHeight + 0.025, z));
+            progressArr.push(idx / Math.max(1, totalPts - 1));
+          });
+
+          const geometry = new THREE.ExtrudeGeometry(shape, {
+            depth: extrudeHeight,
+            bevelEnabled: true,
+            bevelSegments: 1,
+            steps: 1,
+            bevelSize: 0.012,
+            bevelThickness: 0.015,
+          });
+
+          const material = new THREE.MeshStandardMaterial({
+            color: baseColor,
+            roughness: 0.35,
+            metalness: 0.15,
+            emissive: new THREE.Color(0x000000),
+          });
+
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.userData = {
+            provinciaId: pid,
+            provinciaData: props,
+            extrudeHeight,
+          };
+
+          solidMeshGroup.add(mesh);
+          solidMeshes.push(mesh);
+          provMeshes.push(mesh);
+
+          // Contorno Provincial ADM1 con Shader de Resplandor (Glow) en Three.js
+          const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+          borderGeo.setAttribute(
+            "aProgress",
+            new THREE.Float32BufferAttribute(progressArr, 1)
+          );
+
+          const borderMat = new THREE.ShaderMaterial({
+            vertexShader: PROVINCIAL_GLOW_VERTEX_SHADER,
+            fragmentShader: PROVINCIAL_GLOW_FRAGMENT_SHADER,
+            uniforms: {
+              uColor: { value: new THREE.Color(0x38bdf8) },
+              uTime: { value: 0.0 },
+              uIntensity: { value: 0.95 },
+              uOpacity: { value: 0.75 },
+            },
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+
+          allProvincialShaderMaterials.push(borderMat);
+
+          const borderLine = new THREE.Line(borderGeo, borderMat);
+          borderLine.raycast = () => {};
+          provincialBordersGroup.add(borderLine);
+          provBorders.push(borderLine);
+        });
+
+        provinceMeshesMap.set(pid, provMeshes);
+        borderLinesMap.set(pid, provBorders);
+      });
+    }
+
+    function buildTopologicalRegionalBorders(geojson) {
+      // Disolución topológica de vértices compartidos entre macro-regiones
+      const regionVerts = { "Norte (Cibao)": new Set(), "Sur": new Set(), "Este": new Set() };
+      geojson.features.forEach((feat) => {
+        const reg = feat.properties.macro_region;
+        const polys = feat.geometry.type === "MultiPolygon" ? feat.geometry.coordinates : [feat.geometry.coordinates];
+        polys.forEach((poly) => {
+          poly[0].forEach(([lon, lat]) => {
+            regionVerts[reg].add(`${lon.toFixed(3)},${lat.toFixed(3)}`);
+          });
+        });
+      });
+
+      const pairs = [
+        ["Norte (Cibao)", "Sur"],
+        ["Sur", "Este"],
+        ["Norte (Cibao)", "Este"],
+      ];
+
+      pairs.forEach(([regA, regB]) => {
+        const setB = regionVerts[regB];
+        geojson.features.forEach((feat) => {
+          if (feat.properties.macro_region !== regA) return;
+          const polys = feat.geometry.type === "MultiPolygon" ? feat.geometry.coordinates : [feat.geometry.coordinates];
+          polys.forEach((poly) => {
+            const ring = poly[0];
+            let currRun = [];
+            ring.forEach(([lon, lat]) => {
+              const key = `${lon.toFixed(3)},${lat.toFixed(3)}`;
+              if (setB.has(key)) {
+                const [x, z] = lonLatToXZ(lon, lat);
+                currRun.push(new THREE.Vector3(x, 0.65, z));
+              } else {
+                if (currRun.length >= 2) addGoldLine(currRun);
+                currRun = [];
+              }
+            });
+            if (currRun.length >= 2) addGoldLine(currRun);
+          });
+        });
+      });
+
+      function addGoldLine(pts) {
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({ color: 0xffb800, linewidth: 3, transparent: true, opacity: 0.95 });
+        const line = new THREE.Line(geo, mat);
+        line.raycast = () => {};
+        regionalBordersGroup.add(line);
+      }
+    }
+
+    function buildClimateParticles() {
+      const positions = new Float32Array(particleCount * 3);
+      particleSpeeds = new Float32Array(particleCount);
+      for (let i = 0; i < particleCount; i++) {
+        const isLaVega = Math.random() < 0.55;
+        const lon = isLaVega ? -70.65 + (Math.random() - 0.5) * 0.35 : -70.12 + (Math.random() - 0.5) * 0.35;
+        const lat = isLaVega ? 19.05 + (Math.random() - 0.5) * 0.35 : 19.28 + (Math.random() - 0.5) * 0.25;
+        const [px, pz] = lonLatToXZ(lon, lat);
+        positions[i * 3] = px;
+        positions[i * 3 + 1] = 0.5 + Math.random() * 2.5;
+        positions[i * 3 + 2] = pz;
+        particleSpeeds[i] = 0.008 + Math.random() * 0.014;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const pMat = new THREE.PointsMaterial({
+        color: 0xbae6fd,
+        size: 0.14,
+        transparent: true,
+        opacity: 0.65,
+      });
+      const points = new THREE.Points(pGeo, pMat);
+      points.raycast = () => {};
+      particlesGroup.add(points);
+    }
+
+    function updateParticles(delta) {
+      if (!particlesGroup.visible || !particlesGroup.children[0]) return;
+      const posAttr = particlesGroup.children[0].geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < particleCount; i++) {
+        arr[i * 3 + 1] -= particleSpeeds[i] * (delta * 60);
+        if (arr[i * 3 + 1] < 0.45) arr[i * 3 + 1] = 2.8;
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    function setProvinceVisualState(pid, state) {
+      const meshes = provinceMeshesMap.get(pid) || [];
+      const borders = borderLinesMap.get(pid) || [];
+      const targetY = state === "selected" ? 0.28 : state === "hover" ? 0.14 : 0;
+
+      meshes.forEach((m) => {
+        gsap.to(m.position, { y: targetY, duration: 0.25, ease: "power2.out" });
+        gsap.to(m.material.emissive, {
+          r: state === "selected" ? 0.22 : state === "hover" ? 0.0 : 0.0,
+          g: state === "selected" ? 0.14 : state === "hover" ? 0.22 : 0.0,
+          b: state === "selected" ? 0.02 : state === "hover" ? 0.28 : 0.0,
+          duration: 0.25,
+        });
+      });
+
+      borders.forEach((b) => {
+        gsap.to(b.position, { y: targetY, duration: 0.25, ease: "power2.out" });
+        const uniforms = b.material.uniforms;
+        if (!uniforms) return;
+
+        if (state === "selected") {
+          gsap.to(uniforms.uColor.value, { r: 1.0, g: 0.72, b: 0.0, duration: 0.25 });
+          gsap.to(uniforms.uIntensity, { value: 1.75, duration: 0.25 });
+          gsap.to(uniforms.uOpacity, { value: 1.0, duration: 0.25 });
+        } else if (state === "hover") {
+          gsap.to(uniforms.uColor.value, { r: 0.0, g: 0.94, b: 1.0, duration: 0.25 });
+          gsap.to(uniforms.uIntensity, { value: 1.95, duration: 0.25 });
+          gsap.to(uniforms.uOpacity, { value: 1.0, duration: 0.25 });
+        } else {
+          gsap.to(uniforms.uColor.value, { r: 0.22, g: 0.74, b: 0.97, duration: 0.3 });
+          gsap.to(uniforms.uIntensity, { value: 0.95, duration: 0.3 });
+          gsap.to(uniforms.uOpacity, { value: 0.75, duration: 0.3 });
+        }
+      });
+    }
+
+    function onPointerMove(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(solidMeshes, false);
+
+      if (intersects.length > 0) {
+        const hitId = intersects[0].object.userData.provinciaId;
+        if (hoveredProvinceId !== hitId) {
+          if (hoveredProvinceId && hoveredProvinceId !== selectedProvinceId) {
+            setProvinceVisualState(hoveredProvinceId, "base");
+          }
+          hoveredProvinceId = hitId;
+          if (hoveredProvinceId !== selectedProvinceId) {
+            setProvinceVisualState(hoveredProvinceId, "hover");
+          }
+          document.body.style.cursor = "pointer";
+        }
+      } else {
+        if (hoveredProvinceId && hoveredProvinceId !== selectedProvinceId) {
+          setProvinceVisualState(hoveredProvinceId, "base");
+        }
+        hoveredProvinceId = null;
+        document.body.style.cursor = "default";
+      }
+    }
+
+    function onPointerClick() {
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(solidMeshes, false);
+      if (intersects.length > 0) {
+        selectProvinceById(intersects[0].object.userData.provinciaId);
+      }
+    }
+
+    function selectProvinceById(pid) {
+      if (selectedProvinceId && selectedProvinceId !== pid) {
+        setProvinceVisualState(selectedProvinceId, "base");
+      }
+      selectedProvinceId = pid;
+      setProvinceVisualState(pid, "selected");
+
+      const meshes = provinceMeshesMap.get(pid);
+      if (!meshes || !meshes[0]) return;
+      const data = meshes[0].userData.provinciaData;
+      selectedProvinceData = data;
+
+      document.getElementById("info-nombre").textContent = data.nombre;
+      document.getElementById("info-region").textContent = data.macro_region;
+      document.getElementById("info-iso").textContent = data.codigo_iso;
+      document.getElementById("info-lluvias").textContent = `${data.pluviometria_anual_mm} mm/año`;
+      document.getElementById("info-elevacion").textContent = `${data.elevacion_media_msnm} msnm`;
+      document.getElementById("info-suelo").textContent = data.suelo_predominante;
+      document.getElementById("info-produccion").textContent = (data.cultivos_principales || []).join(", ");
+      document.getElementById("info-clima").textContent = data.clima_clasificacion;
+    }
+
+    const STORAGE_KEY = "agrointeligencia_rd_active_layers_v1";
+
+    function loadPersistedLayers() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.provinces === "boolean") {
+          document.getElementById("toggle-provincial").checked = parsed.provinces;
+          provincialBordersGroup.visible = parsed.provinces;
+        }
+        if (typeof parsed.regionalBorders === "boolean") {
+          document.getElementById("toggle-regional").checked = parsed.regionalBorders;
+          regionalBordersGroup.visible = parsed.regionalBorders;
+        }
+      } catch (e) {}
+    }
+
+    function savePersistedLayer(key, value) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        parsed[key] = value;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      } catch (e) {}
+    }
+
+    function setupUIInteractions() {
+      loadPersistedLayers();
+
+      document.getElementById("toggle-provincial").addEventListener("change", (e) => {
+        provincialBordersGroup.visible = e.target.checked;
+        savePersistedLayer("provinces", e.target.checked);
+      });
+      document.getElementById("toggle-regional").addEventListener("change", (e) => {
+        regionalBordersGroup.visible = e.target.checked;
+        savePersistedLayer("regionalBorders", e.target.checked);
+      });
+      document.getElementById("toggle-climate").addEventListener("change", (e) => {
+        particlesGroup.visible = e.target.checked;
+      });
+      document.getElementById("btn-reset-cam").addEventListener("click", () => {
+        gsap.to(camera.position, { x: 0, y: 18, z: 20, duration: 1.2, ease: "power2.inOut" });
+        gsap.to(controls.target, { x: 0, y: 0, z: 0, duration: 1.2, ease: "power2.inOut" });
+      });
+      document.getElementById("btn-top-view").addEventListener("click", () => {
+        gsap.to(camera.position, { x: 0, y: 26, z: 0.01, duration: 1.2, ease: "power2.inOut" });
+        gsap.to(controls.target, { x: 0, y: 0, z: 0, duration: 1.2, ease: "power2.inOut" });
+      });
+
+      const exportBtn = document.getElementById("btn-export-dropdown");
+      const exportMenu = document.getElementById("export-menu");
+      exportBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        exportMenu.classList.toggle("hidden");
+      });
+      window.addEventListener("click", () => exportMenu.classList.add("hidden"));
+
+      document.getElementById("btn-export-csv").addEventListener("click", () => {
+        if (!selectedProvinceData) return;
+        const d = selectedProvinceData;
+        const headers = "Provincia,Macro-Región,Elevación,Clima,Producción,Lluvias,Suelo\n";
+        const row = `"${d.nombre}","${d.macro_region}","${d.elevacion_media_msnm} msnm","${d.clima_clasificacion}","${(d.cultivos_principales || []).join('; ')}","${d.pluviometria_anual_mm} mm/año","${d.suelo_predominante}"\n`;
+        const blob = new Blob(["\uFEFF" + headers + row], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Telemetria_ADM1_${d.id}_RD.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById("btn-export-pdf").addEventListener("click", () => {
+        if (!selectedProvinceData) return;
+        const d = selectedProvinceData;
+        const el = document.createElement("div");
+        el.style.padding = "28px";
+        el.style.fontFamily = "sans-serif";
+        el.innerHTML = `<h2>Ficha Técnica ADM1 · ${d.nombre} (${d.codigo_iso})</h2>
+          <p><strong>Macro-Región:</strong> ${d.macro_region} (${d.sub_region})</p>
+          <p><strong>Pluviometría Anual:</strong> ${d.pluviometria_anual_mm} mm/año</p>
+          <p><strong>Elevación Media:</strong> ${d.elevacion_media_msnm} msnm</p>
+          <p><strong>Suelo Predominante:</strong> ${d.suelo_predominante}</p>
+          <p><strong>Cultivos Principales:</strong> ${(d.cultivos_principales || []).join(", ")}</p>`;
+        html2pdf().from(el).save(`Reporte_ADM1_${d.id}.pdf`);
+      });
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+      for (let i = 0; i < allProvincialShaderMaterials.length; i++) {
+        allProvincialShaderMaterials[i].uniforms.uTime.value = elapsed;
+      }
+      controls.update();
+      updateParticles(delta);
+      renderer.render(scene, camera);
+
+      frameCount++;
+      const now = performance.now();
+      if (now - lastTime >= 1000) {
+        fpsElement.textContent = Math.round((frameCount * 1000) / (now - lastTime)) + " FPS";
+        frameCount = 0;
+        lastTime = now;
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", initScene);
+  </script>
+</body>
+</html>

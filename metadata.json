@@ -1,0 +1,8 @@
+{
+  "name": "AgroInteligencia RD - Backend & API Geoespacial",
+  "description": "Backend en Google Cloud Run y plataforma de datos geoespaciales agrícolas para las 31 provincias y el Distrito Nacional de la República Dominicana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
