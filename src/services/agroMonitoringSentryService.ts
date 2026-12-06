@@ -114,84 +114,62 @@ function enriquecerContextoDispositivoYRed(): void {
 }
 
 function instalarInterceptorRedRuralFetch(): void {
-  if (
-    fetchInterceptorInstalado ||
-    typeof window === "undefined" ||
-    typeof window.fetch !== "function"
-  ) {
+  if (fetchInterceptorInstalado || typeof window === "undefined") {
     return;
   }
   fetchInterceptorInstalado = true;
 
-  const originalFetch = window.fetch.bind(window);
+  // 1. Monitoreo no invasivo de latencia en recursos (/api/, indomet, maps) mediante PerformanceObserver
+  try {
+    if (typeof PerformanceObserver !== "undefined") {
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const urlStr = entry.name || "";
+          const esEndpointApp =
+            urlStr.includes("/api/") ||
+            urlStr.includes("maps.googleapis.com") ||
+            urlStr.includes("indomet");
 
-  window.fetch = async (
-    input: RequestInfo | URL,
-    init?: RequestInit
-  ): Promise<Response> => {
-    const urlStr =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-        ? input.toString()
-        : input.url;
-
-    const esEndpointApp =
-      urlStr.includes("/api/") ||
-      urlStr.includes("maps.googleapis.com") ||
-      urlStr.includes("indomet");
-
-    const inicioMs = performance.now();
-
-    try {
-      const response = await originalFetch(input, init);
-      const latenciaMs = Math.round(performance.now() - inicioMs);
-
-      if (esEndpointApp) {
-        if (!response.ok && response.status >= 400) {
-          capturarErrorRedRuralSentry(
-            new Error(
-              `HTTP ${response.status} (${response.statusText}) en ${urlStr}`
-            ),
-            {
-              endpoint: urlStr,
-              metodo: init?.method || "GET",
-              statusHttp: response.status,
-              provinciaId: provinciaActivaGlobal.id,
-              provinciaNombre: provinciaActivaGlobal.nombre,
-              operacion: "http_response_error",
-            }
-          );
-        } else if (latenciaMs > 3500) {
-          const red = evaluarEstadoRedRural();
-          Sentry.addBreadcrumb({
-            category: "red.rural.latencia_alta",
-            message: `Latencia elevada (${latenciaMs}ms) en ${urlStr}`,
-            level: "warning",
-            data: {
-              url: urlStr,
-              latenciaMs,
-              effectiveType: red.effectiveType,
-              downlinkMbps: red.downlinkMbps,
-            },
-          });
+          if (esEndpointApp && entry.duration > 3500) {
+            const red = evaluarEstadoRedRural();
+            Sentry.addBreadcrumb({
+              category: "red.rural.latencia_alta",
+              message: `Latencia elevada (${Math.round(entry.duration)}ms) en ${urlStr}`,
+              level: "warning",
+              data: {
+                url: urlStr,
+                latenciaMs: Math.round(entry.duration),
+                effectiveType: red.effectiveType,
+                downlinkMbps: red.downlinkMbps,
+              },
+            });
+          }
         }
-      }
-
-      return response;
-    } catch (error) {
-      if (esEndpointApp) {
-        capturarErrorRedRuralSentry(error, {
-          endpoint: urlStr,
-          metodo: init?.method || "GET",
-          provinciaId: provinciaActivaGlobal.id,
-          provinciaNombre: provinciaActivaGlobal.nombre,
-          operacion: "fetch_network_drop",
-        });
-      }
-      throw error;
+      });
+      observer.observe({ entryTypes: ["resource"] });
     }
-  };
+  } catch {
+    // Ignorar si PerformanceObserver no está disponible en el navegador móvil
+  }
+
+  // 2. Captura global de promesas de red rechazadas no controladas en zonas rurales
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    const msg =
+      reason instanceof Error ? reason.message : String(reason || "");
+    if (
+      /fetch|network|Failed to fetch|NetworkError|Load failed|timeout/i.test(
+        msg
+      )
+    ) {
+      capturarErrorRedRuralSentry(reason, {
+        endpoint: "unhandled_network_promise",
+        provinciaId: provinciaActivaGlobal.id,
+        provinciaNombre: provinciaActivaGlobal.nombre,
+        operacion: "unhandledrejection_network_drop",
+      });
+    }
+  });
 }
 
 /**
@@ -207,33 +185,41 @@ export function inicializarMonitoreoSentryRural(): void {
   ).env;
   const dsnConfigurado = envMeta?.VITE_SENTRY_DSN || "";
 
-  Sentry.init({
-    dsn: dsnConfigurado || undefined,
-    enabled: Boolean(dsnConfigurado),
-    environment: envMeta?.MODE || "production",
-    release: "agrointeligencia-rd@2.5.0-rural",
-    integrations: [Sentry.browserTracingIntegration()],
-    tracesSampleRate: 1.0,
-    maxBreadcrumbs: 60,
-    beforeSend(event) {
-      const red = evaluarEstadoRedRural();
-      const isOnline = estaEnLinea();
-      const webgl = calcularPerfilRenderizadoAdaptativoWebGL(red.isLiteMode);
+  try {
+    Sentry.init({
+      dsn: dsnConfigurado || undefined,
+      enabled: Boolean(dsnConfigurado),
+      environment: envMeta?.MODE || "production",
+      release: "agrointeligencia-rd@2.5.0-rural",
+      integrations: [
+        Sentry.browserTracingIntegration({ traceFetch: false }),
+        Sentry.breadcrumbsIntegration({ fetch: false }),
+      ],
+      tracesSampleRate: 1.0,
+      maxBreadcrumbs: 60,
+      beforeSend(event) {
+        const red = evaluarEstadoRedRural();
+        const isOnline = estaEnLinea();
+        const webgl = calcularPerfilRenderizadoAdaptativoWebGL(red.isLiteMode);
 
-      event.tags = {
-        ...event.tags,
-        "red.effective_type": red.effectiveType,
-        "red.is_online": String(isOnline),
-        "hardware.webgl_tier": webgl.nivelHardware,
-        "hardware.cores": String(webgl.hardwareConcurrency),
-        "hardware.memory_gb": String(webgl.deviceMemoryGB),
-        "provincia.activa": provinciaActivaGlobal.nombre,
-      };
-      return event;
-    },
-  });
+        event.tags = {
+          ...event.tags,
+          "red.effective_type": red.effectiveType,
+          "red.is_online": String(isOnline),
+          "hardware.webgl_tier": webgl.nivelHardware,
+          "hardware.cores": String(webgl.hardwareConcurrency),
+          "hardware.memory_gb": String(webgl.deviceMemoryGB),
+          "provincia.activa": provinciaActivaGlobal.nombre,
+        };
+        return event;
+      },
+    });
 
-  enriquecerContextoDispositivoYRed();
+    enriquecerContextoDispositivoYRed();
+  } catch {
+    // Entorno con propiedades de ventana restringidas (ej. iframe sandbox)
+  }
+
   instalarInterceptorRedRuralFetch();
 
   if (typeof window !== "undefined") {

@@ -26,6 +26,7 @@ import { ActiveLayersState } from "./components/LayerControlPanel";
 import { LayerKey } from "./components/DraggableLayerControl";
 import { usePWAInstall } from "./components/PWAInstallButton";
 import { OfflineIndicator } from "./components/OfflineIndicator";
+import { Footer } from "./components/Footer";
 import type { AgroToolType } from "./components/AgroFinancieraSuiteModal";
 
 // Lazy Loading Dinámico (Code Splitting) de Modales y Herramientas Secundarias para arranque < 1.5s en 3G Rural
@@ -980,7 +981,7 @@ export default function App() {
           ===================================================================== */}
       <nav
         aria-label="Herramientas principales"
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+        className="fixed bottom-4 md:bottom-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
       >
         <div className="agtech-glass-elevated rounded-2xl px-2.5 sm:px-3.5 py-2 shadow-2xl flex items-center gap-1.5 sm:gap-2.5 pointer-events-auto">
           {/* 1. Capas del Mapa */}
@@ -1547,6 +1548,11 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Footer Profesional con Modales de Privacidad, Términos de Uso y Contacto del Creador */}
+      <div className="fixed bottom-0 inset-x-0 z-30">
+        <Footer brandName="AgroInteligencia RD" />
+      </div>
 
       {/* Indicador Flotante de Sincronización Offline */}
       <OfflineIndicator />
